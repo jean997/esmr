@@ -42,6 +42,9 @@
 #' @param prev_run Optional `nesmr_mh_graph_explore` (or RDS path). Its fitted graphs are
 #'   reused, and its chains count as "seen".
 #' @param graph_edge_prior Edge prior used by [log_graph_prior()].
+#' @param cond_num Maximum condition number of the NESMR beta update, used for the start fits and
+#'   every chain (see [mh_graph_explore()]). Default 100. An explicit `nesmr_params$cond_num`
+#'   takes precedence.
 #' @param nesmr_max_iter `max_iter` for the [nesmr()] fits of the start graphs
 #'   ([mh_graph_explore()] uses 300).
 #' @param cores Cores for fitting the start graphs (unix only). The chains themselves run
@@ -76,6 +79,7 @@ mh_graph_explore_multistart <- function(
     prev_run = NULL,
     nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE),
     graph_edge_prior = 0.5,
+    cond_num = 100,
     nesmr_max_iter = 300,
     cores = 1L,
     checkpoint_file = NULL,
@@ -84,6 +88,8 @@ mh_graph_explore_multistart <- function(
     log_msg <- function(...) if (verbose) message("mh_graph_explore_multistart: ", ...)
     d <- ncol(dat$beta_hat)
     if (is.character(prev_run) && length(prev_run) == 1) prev_run <- readRDS(prev_run)
+    if (is.null(nesmr_params$cond_num)) nesmr_params$cond_num <- cond_num
+    .warn_cond_num_mismatch(prev_run, nesmr_params$cond_num)
 
     if (is.null(pval_select)) pval_select <- 2 * pnorm(-abs(dat$beta_hat / dat$s_estimate))
     ix <- which(apply(pval_select, 1, min) < alpha)
@@ -139,7 +145,7 @@ mh_graph_explore_multistart <- function(
     state <- list(
         visited_graphs = visited,
         mh_chain_info = if (!is.null(prev_run)) prev_run$mh_chain_info else NULL,
-        mvmr_all = n_mvmr_res, best_graph = best_graph,
+        mvmr_all = n_mvmr_res, best_graph = best_graph, cond_num = nesmr_params$cond_num,
         chain_status = if (!is.null(prev_run)) prev_run$chain_status else NULL
     )
     class(state) <- "nesmr_mh_graph_explore"

@@ -137,6 +137,9 @@ graph_neighbors <- function(B, edit_distance = 1, moves = c("add", "remove", "fl
 #' @param R LD / residual correlation matrix, as in [mh_graph_explore()].
 #' @param nesmr_params List passed to [nesmr()] as `params`.
 #' @param graph_edge_prior Edge prior used by [log_graph_prior()]. Default 0.5.
+#' @param cond_num Maximum condition number of the NESMR beta update. `NULL` (default) uses the value
+#'   stored in `explore$cond_num` and 1e10 (the nesmr default) for results from before it was stored,
+#'   so the fits match the original run. An explicit `nesmr_params$cond_num` takes precedence.
 #' @param nesmr_max_iter `max_iter` passed to [nesmr()]. [mh_graph_explore()] uses 300.
 #' @param max_fits Refuse to fit more than this many graphs (guards against an
 #'   accidental large `edit_distance`). Default 500.
@@ -169,6 +172,7 @@ fit_neighbor_graphs <- function(
     R = NULL,
     nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE),
     graph_edge_prior = 0.5,
+    cond_num = NULL,
     nesmr_max_iter = 300,
     max_fits = 500,
     dry_run = FALSE,
@@ -181,6 +185,15 @@ fit_neighbor_graphs <- function(
     stopifnot(inherits(explore, "nesmr_mh_graph_explore"))
     log_msg <- function(...) if (verbose) message("fit_neighbor_graphs: ", ...)
     moves <- match.arg(moves, several.ok = TRUE)
+    if (is.null(nesmr_params$cond_num)) {
+        nesmr_params$cond_num <- if (!is.null(cond_num)) {
+            cond_num
+        } else if (!is.null(explore$cond_num)) {
+            explore$cond_num
+        } else {
+            1e10
+        }
+    }
     visited <- explore$visited_graphs
     d <- ncol(dat$beta_hat)
     visited_elbo <- vapply(visited, function(g) g$elbo %||% NA_real_, numeric(1))
@@ -214,6 +227,7 @@ fit_neighbor_graphs <- function(
 
     config <- list(
         alpha = alpha, graph_edge_prior = graph_edge_prior, nesmr_params = nesmr_params,
+        cond_num = nesmr_params$cond_num,
         edit_distance = edit_distance, moves = moves, nesmr_max_iter = nesmr_max_iter
     )
     new_result <- function(graphs, fits, consistency) {

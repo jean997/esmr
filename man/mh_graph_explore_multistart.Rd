@@ -22,6 +22,7 @@ mh_graph_explore_multistart(
   prev_run = NULL,
   nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE),
   graph_edge_prior = 0.5,
+  cond_num = 100,
   nesmr_max_iter = 300,
   cores = 1L,
   checkpoint_file = NULL,
@@ -64,6 +65,10 @@ overall best ELBO.}
 reused, and its chains count as "seen".}
 
 \item{graph_edge_prior}{Edge prior used by [log_graph_prior()].}
+
+\item{cond_num}{Maximum condition number of the NESMR beta update, used for the start fits and
+every chain (see [mh_graph_explore()]). Default 100. An explicit `nesmr_params$cond_num`
+takes precedence.}
 
 \item{nesmr_max_iter}{`max_iter` for the [nesmr()] fits of the start graphs
 ([mh_graph_explore()] uses 300).}

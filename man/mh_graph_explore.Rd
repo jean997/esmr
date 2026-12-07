@@ -38,6 +38,7 @@ mh_graph_explore(
   graph_edge_prior = 0.5,
   starting_graph = NULL,
   chain_name = NULL,
+  cond_num = 100,
   nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE)
 )
 }
@@ -83,6 +84,8 @@ mh_graph_explore(
 \item{starting_graph}{Optional. A starting graph in the form of an adjacency matrix. If provided, will override the "best_approx" initialization and start the first chain from this graph. When `prev_run` is given and `starting_graph` is NULL, the first chain starts from the current (last) graph of the previous run's last chain, falling back to the best visited graph if no chain info is available.}
 
 \item{chain_name}{Optional. Base name for the chain(s) started by this call, used in the `chain_name` column of `mh_chain_info` instead of `chain_<date>`. If the name is already used (e.g. in `prev_run`), `_2`, `_3`, ... is appended. Default is NULL.}
+
+\item{cond_num}{Maximum condition number for the internal matrix of the NESMR beta update. When it is exceeded the matrix is projected to the nearest positive definite matrix (`?nesmr`, `cond_num`). Default 100. It is applied to every NESMR fit in this run by adding it to `nesmr_params` (an explicit `nesmr_params$cond_num` takes precedence) and is stored in the result as `cond_num`. ELBOs are only comparable between fits that use the same value, so a warning is given when `prev_run` used a different one (results without a stored value used 1e10).}
 
 \item{logistic_scale_range}{A numeric vector of length 2 indicating the range of logistic scaling. Default c(3, 0.0001) which linearly decrease the scale from 3 to 0.0001 over [1, max_iter]. This progressively puts more weight on the ELBO difference and more on the initial Z-score MVMR estimates as the chain progresses.}
 }

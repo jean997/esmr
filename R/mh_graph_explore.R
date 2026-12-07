@@ -26,6 +26,7 @@
 #' @param checkpoint_every Integer. Save checkpoint every N NESMR fits. Default is 0 (no checkpointing).
 #' @param verbose Logical. Print progress and debug information. Default is FALSE.
 #' @param starting_graph Optional. A starting graph in the form of an adjacency matrix. If provided, will override the "best_approx" initialization and start the first chain from this graph. When `prev_run` is given and `starting_graph` is NULL, the first chain starts from the current (last) graph of the previous run's last chain, falling back to the best visited graph if no chain info is available.
+#' @param cond_num Maximum condition number for the internal matrix of the NESMR beta update. When it is exceeded the matrix is projected to the nearest positive definite matrix (`?nesmr`, `cond_num`). Default 100. It is applied to every NESMR fit in this run by adding it to `nesmr_params` (an explicit `nesmr_params$cond_num` takes precedence) and is stored in the result as `cond_num`. ELBOs are only comparable between fits that use the same value, so a warning is given when `prev_run` used a different one (results without a stored value used 1e10).
 #' @param chain_name Optional. Base name for the chain(s) started by this call, used in the `chain_name` column of `mh_chain_info` instead of `chain_<date>`. If the name is already used (e.g. in `prev_run`), `_2`, `_3`, ... is appended. Default is NULL.
 #' @param kill_no_improve_iters,kill_no_improve_models Stop a chain early once this many iterations / this many newly fitted models have passed without a graph beating the overall best ELBO (including the best from `prev_run`). The counters restart at the beginning of every chain. Default is Inf (never stop early).
 #'
@@ -118,6 +119,7 @@ mh_graph_explore <- function(
     graph_edge_prior = 0.5,
     starting_graph = NULL,
     chain_name = NULL,
+    cond_num = 100,
     nesmr_params = list(
         beta_prior_cov = 1,
         strict_mode = FALSE
@@ -134,6 +136,9 @@ mh_graph_explore <- function(
         log_msg("Reading prev_run from ", prev_run)
         prev_run <- readRDS(prev_run)
     }
+
+    if (is.null(nesmr_params$cond_num)) nesmr_params$cond_num <- cond_num
+    .warn_cond_num_mismatch(prev_run, nesmr_params$cond_num)
 
     if (!is.null(prev_run)) {
         if (!inherits(prev_run, "nesmr_mh_graph_explore") && !is.list(prev_run)) {
@@ -767,11 +772,28 @@ mh_graph_explore <- function(
         logistic_scale = logistic_scale_range,
         graph_draw_mode = graph_draw_mode,
         best_graph = best_graph,
+        cond_num = nesmr_params$cond_num,
         chain_status = do.call(rbind, chain_status)
     )
 
     class(rtn) <- "nesmr_mh_graph_explore"
     return(rtn)
+}
+
+# ELBOs from fits with different cond_num are not comparable; results from before cond_num was
+# stored used the nesmr default of 1e10.
+.warn_cond_num_mismatch <- function(prev_run, cond_num) {
+    if (is.null(prev_run) || is.character(prev_run)) {
+        return(invisible(NULL))
+    }
+    prev <- if (!is.null(prev_run$cond_num)) prev_run$cond_num else 1e10
+    if (!isTRUE(all.equal(prev, cond_num))) {
+        warning(sprintf(
+            "prev_run was fit with cond_num = %g but this run uses cond_num = %g; ELBOs are not comparable. Set cond_num = %g to continue consistently.",
+            prev, cond_num, prev
+        ), call. = FALSE)
+    }
+    invisible(NULL)
 }
 
 # Note: mode = "fixed" means that we alternatively add/remove/flips edges in that order.

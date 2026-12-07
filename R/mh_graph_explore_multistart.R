@@ -39,6 +39,9 @@
 #'   overall best ELBO.
 #' @param max_iter,max_nesmr_fits Per-chain limits passed to [mh_graph_explore()].
 #' @param max_chains Run at most this many chains (default all).
+#' @param start_from_best If TRUE (needs `prev_run`), the first chain starts from the best-ELBO graph
+#'   fitted in `prev_run` (named `start_best`) even though that graph was seen before; the ranked
+#'   random starts follow. It counts towards `max_chains`.
 #' @param prev_run Optional `nesmr_mh_graph_explore` (or RDS path). Its fitted graphs are
 #'   reused, and its chains count as "seen".
 #' @param graph_edge_prior Edge prior used by [log_graph_prior()].
@@ -76,6 +79,7 @@ mh_graph_explore_multistart <- function(
     max_iter = 5000,
     max_nesmr_fits = 1000,
     max_chains = Inf,
+    start_from_best = FALSE,
     prev_run = NULL,
     nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE),
     graph_edge_prior = 0.5,
@@ -181,6 +185,23 @@ mh_graph_explore_multistart <- function(
         start_elbo = chain_starts$elbo, status = NA_character_, chain_name = NA_character_,
         stop_reason = NA_character_, n_nesmr_fits = NA_integer_, stringsAsFactors = FALSE
     )
+    chains$force <- FALSE
+    if (isTRUE(start_from_best)) {
+        if (length(old_visited) == 0) {
+            warning("start_from_best = TRUE needs a prev_run with fitted graphs; ignored")
+        } else {
+            be <- vapply(old_visited, `[[`, 1, "elbo")
+            bg <- names(old_visited)[which.max(be)]
+            chains <- rbind(
+                data.frame(rank = 0L, graph = bg, threshold = NA_real_, start_elbo = max(be), status = NA_character_,
+                    chain_name = NA_character_, stop_reason = NA_character_, n_nesmr_fits = NA_integer_,
+                    force = TRUE, stringsAsFactors = FALSE),
+                chains
+            )
+            # the best graph may also be one of the ranked starts; it is run once, first
+            chains <- chains[!(duplicated(chains$graph) & !chains$force), , drop = FALSE]
+        }
+    }
     if (!is.null(checkpoint_file)) saveRDS(result_so_far(chains), checkpoint_file)
 
     # ---- 4. one chain per start ----
@@ -188,7 +209,7 @@ mh_graph_explore_multistart <- function(
     n_run <- 0
     for (r in seq_len(nrow(chains))) {
         g <- chains$graph[r]
-        if (g %in% seen) {
+        if (g %in% seen && !chains$force[r]) {
             chains$status[r] <- "skipped_seen"
             log_msg(sprintf("Start %d (ELBO %.1f): already seen by an earlier chain; skipped", r, chains$start_elbo[r]))
             next
@@ -197,7 +218,7 @@ mh_graph_explore_multistart <- function(
             chains$status[r] <- "not_run_max_chains"
             next
         }
-        nm <- sprintf("start_%02d_p%s", chains$rank[r], format(chains$threshold[r], scientific = TRUE, digits = 2))
+        nm <- if (chains$force[r]) "start_best" else sprintf("start_%02d_p%s", chains$rank[r], format(chains$threshold[r], scientific = TRUE, digits = 2))
         log_msg(sprintf("Start %d of %d (ELBO %.1f, %s)", r, nrow(chains), chains$start_elbo[r], nm))
         res <- mh_graph_explore(
             dat = dat, n_mvmr_res = n_mvmr_res, pval_select = pval_select, R = R, alpha = alpha,

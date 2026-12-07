@@ -19,6 +19,7 @@ mh_graph_explore_multistart(
   max_iter = 5000,
   max_nesmr_fits = 1000,
   max_chains = Inf,
+  start_from_best = FALSE,
   prev_run = NULL,
   nesmr_params = list(beta_prior_cov = 1, strict_mode = FALSE),
   graph_edge_prior = 0.5,
@@ -60,6 +61,10 @@ overall best ELBO.}
 \item{max_iter, max_nesmr_fits}{Per-chain limits passed to [mh_graph_explore()].}
 
 \item{max_chains}{Run at most this many chains (default all).}
+
+\item{start_from_best}{If TRUE (needs `prev_run`), the first chain starts from the best-ELBO graph
+fitted in `prev_run` (named `start_best`) even though that graph was seen before; the ranked
+random starts follow. It counts towards `max_chains`.}
 
 \item{prev_run}{Optional `nesmr_mh_graph_explore` (or RDS path). Its fitted graphs are
 reused, and its chains count as "seen".}

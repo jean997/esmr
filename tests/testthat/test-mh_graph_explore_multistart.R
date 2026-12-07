@@ -137,6 +137,30 @@ test_that("mh_graph_explore_multistart runs chains in ELBO order into one object
   }
 })
 
+test_that("start_from_best runs the best graph of prev_run first, even though it was seen", {
+  skip_if_not_installed("GWASBrewer")
+  dat <- sim_dat()
+  set.seed(5)
+  first <- suppressWarnings(mh_graph_explore_multistart(
+    dat, thresholds = 0.5, n_graphs = 3, max_tries = 30, early_stop_iter = 3,
+    max_iter = 20, max_nesmr_fits = 20, max_chains = 1
+  ))
+  el <- vapply(first$visited_graphs, `[[`, 1, "elbo")
+  best <- names(el)[which.max(el)]
+  second <- suppressWarnings(mh_graph_explore_multistart(
+    dat, thresholds = 0.5, n_graphs = 3, max_tries = 30, early_stop_iter = 3,
+    max_iter = 20, max_nesmr_fits = 20, max_chains = 1, prev_run = first, start_from_best = TRUE
+  ))
+  ch <- second$multistart$chains
+  expect_equal(ch$chain_name[1], "start_best")
+  expect_equal(ch$graph[1], best)
+  expect_equal(ch$status[1], "ran")
+  expect_equal(anyDuplicated(ch$graph), 0)
+  expect_true("start_best" %in% second$mh_chain_info$chain_name)
+  expect_warning(mh_graph_explore_multistart(dat, thresholds = 0.5, n_graphs = 2, max_tries = 20, max_chains = 0,
+    start_from_best = TRUE), "ignored")
+})
+
 # ---- cond_num ----------------------------------------------------------------
 
 test_that("cond_num mismatch warning treats missing values as 1e10", {

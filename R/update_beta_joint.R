@@ -84,7 +84,9 @@ update_beta_joint <- function(dat,
   }
 
   remove_suggest <- NULL
-  condR <- kappa(R, exact = TRUE)
+  # Condition number is checked on the posterior precision R + T0 (the prior T0
+  # already regularises R), not on R alone.
+  condR <- kappa(R + T0, exact = TRUE)
   if(condR > cond_num){
     info_abar <- colSums(dat$l$a2bar)
     if(dat$is_nesmr){
@@ -109,17 +111,17 @@ update_beta_joint <- function(dat,
               This will result in some very large standard errors.  I recommend removing exposure trait ", remove_suggest-1, ".\n")
 
     }
-    warning("Projecting internal R to nearest PD matrix in beta update.\n")
-    R <- project_to_pd(R, posd.tol = 1/cond_num)
+    warning("Projecting internal R + T0 to nearest PD matrix in beta update.\n")
+    R <- project_to_pd(R + T0, posd.tol = 1/cond_num) - T0
   }
 
   S <- solve(R + T0)
   mu <- S %*% a
 
   if(return_W){
-    return(list(m = mu, S = S, W = R, b = a, remove_suggest = remove_suggest))
+    return(list(m = mu, S = S, W = R, b = a, remove_suggest = remove_suggest, kappa = condR))
   }
-  return(list(m = mu, S = S, remove_suggest = remove_suggest))
+  return(list(m = mu, S = S, remove_suggest = remove_suggest, kappa = condR))
 }
 
 ## This only gets used for nesmr and factor problems
@@ -188,7 +190,9 @@ update_beta_full_joint <- function(dat, cond_num = 1e10){
   }
 
   remove_suggest <- NULL
-  condR <- kappa(R, exact = TRUE)
+  # Condition number is checked on the posterior precision R + T0 (the prior T0
+  # already regularises R), not on R alone.
+  condR <- kappa(R + T0, exact = TRUE)
   if(condR > cond_num){
     info_abar <- colSums(dat$l$abar^2)
     if(dat$is_nesmr){
@@ -214,10 +218,10 @@ update_beta_full_joint <- function(dat, cond_num = 1e10){
 
     }
 
-    warning("Projecting internal R to nearest PD matrix in beta update.\n")
-    R <- project_to_pd(R, posd.tol = 1/cond_num)
+    warning("Projecting internal R + T0 to nearest PD matrix in beta update.\n")
+    R <- project_to_pd(R + T0, posd.tol = 1/cond_num) - T0
   }
   S <- solve(R + T0)
   mu <- S %*% a
-  return(list(m = mu, S = S, remove_suggest = remove_suggest))
+  return(list(m = mu, S = S, remove_suggest = remove_suggest, kappa = condR))
 }

@@ -14,6 +14,7 @@ esmr_solve <- function(dat, max_iter, tol, tau_tol_pct = 0.1, keep_ebnm_res = FA
 
   while(i <= max_iter && check > tol){
     low_info_flag <- FALSE
+    dat$kappa_beta <- NULL # kappa(R + T0) of the final iteration's beta update(s); max over rows
 
     # l update
     dat <- update_l_sequential(dat, seq(dat$k), dat$g_init, dat$fix_g, keep_ebnm_res = keep_ebnm_res)
@@ -52,6 +53,7 @@ esmr_solve <- function(dat, max_iter, tol, tau_tol_pct = 0.1, keep_ebnm_res = FA
           ix <- dat$beta$beta_k[ii]
           beta_upd <- update_beta_joint(dat, j = j, ix = ix, ii = ii, cond_num = cond_num)
 
+          dat$kappa_beta <- max(c(dat$kappa_beta, beta_upd$kappa))
           dat$beta$beta_m[ii] <- beta_upd$m
           dat$beta$beta_s[ii] <- sqrt(diag(beta_upd$S))
           dat$beta$V[ii,ii] <- beta_upd$S
@@ -68,6 +70,7 @@ esmr_solve <- function(dat, max_iter, tol, tau_tol_pct = 0.1, keep_ebnm_res = FA
       }else{
         e_ix <- which(!dat$beta$fix_beta)
         ub <- update_beta_full_joint(dat, cond_num = cond_num)
+        dat$kappa_beta <- max(c(dat$kappa_beta, ub$kappa))
         dat$beta$beta_m[e_ix] <- ub$m
         dat$beta$V[e_ix,e_ix] <- ub$S
         dat$beta$beta_s[e_ix] <- sqrt(diag(ub$S))

@@ -126,15 +126,34 @@ mh_graph_explore_multistart <- function(
         M <- flat_string_to_adj_mat(g)
         tryCatch(.fit_graph(M, dat, ix, R, nesmr_params, nesmr_max_iter, graph_edge_prior), error = function(e) e)
     }
-    fits <- .lapply_cores(starts$graph[todo], fit_one, cores = cores)
-    names(fits) <- starts$graph[todo]
-    failed <- vapply(fits, inherits, NA, "error")
-    if (any(failed)) warning(sprintf("%d start graphs failed to fit and are dropped", sum(failed)))
-    fits <- fits[!failed]
+    # Fit in chunks and keep only the four summary fields of each fit plus the single best model: a full nesmr model is
+    # megabytes (2-3 MB with ~3,000 variants x 13 traits), so holding the models of ~1,000 starts takes GBs.
+    todo_graphs <- starts$graph[todo]
+    chunk_size <- max(1L, as.integer(cores) * 4L)
+    fits <- list()
+    best_fit_model <- NULL
+    best_fit_elbo <- -Inf
+    n_failed <- 0L
+    for (chunk in split(todo_graphs, ceiling(seq_along(todo_graphs) / chunk_size))) {
+        res <- .lapply_cores(chunk, fit_one, cores = cores)
+        names(res) <- chunk
+        bad <- vapply(res, function(z) is.null(z) || inherits(z, "error"), NA)
+        n_failed <- n_failed + sum(bad)
+        for (g in names(res)[!bad]) {
+            fits[[g]] <- res[[g]][c("elbo_without_prior", "elbo", "beta_hat", "se_beta_hat")]
+            if (res[[g]]$elbo > best_fit_elbo) {
+                best_fit_elbo <- res[[g]]$elbo
+                best_fit_model <- res[[g]]$model
+            }
+        }
+        rm(res)
+        gc(FALSE)
+    }
+    if (n_failed > 0) warning(sprintf("%d start graphs failed to fit and are dropped", n_failed))
 
     visited <- old_visited
     for (g in names(fits)) {
-        visited[[g]] <- fits[[g]][c("elbo_without_prior", "elbo", "beta_hat", "se_beta_hat")]
+        visited[[g]] <- fits[[g]]
     }
     starts <- starts[starts$graph %in% names(visited), , drop = FALSE]
     starts$elbo <- vapply(starts$graph, function(g) visited[[g]]$elbo, numeric(1))
@@ -142,10 +161,10 @@ mh_graph_explore_multistart <- function(
     # best model overall (mh_graph_explore needs the model object in `best_graph`)
     prev_best_elbo <- if (!is.null(prev_run) && length(old_visited)) max(vapply(old_visited, `[[`, 1, "elbo")) else -Inf
     best_graph <- if (!is.null(prev_run)) prev_run$best_graph else NULL
-    fit_elbo <- vapply(fits, `[[`, 1, "elbo")
-    if (length(fits) && max(fit_elbo) > prev_best_elbo) {
-        best_graph <- fits[[which.max(fit_elbo)]]$model
+    if (length(fits) && best_fit_elbo > prev_best_elbo) {
+        best_graph <- best_fit_model
     }
+    rm(best_fit_model)
     state <- list(
         visited_graphs = visited,
         mh_chain_info = if (!is.null(prev_run)) prev_run$mh_chain_info else NULL,
